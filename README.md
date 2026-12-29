@@ -2,7 +2,7 @@
 
 ## 公式パッケージの導入
 
-v0.1.0 は macOS arm64 向けです。はじむ v1.6.0 で検証しています。
+v0.1.1 の対象は macOS arm64、Linux x64（Ubuntu 24.04）、Windows x64（MSYS2 UCRT64）です。はじむ v1.6.0 を使用します。
 新しいプロジェクトでは最初に `nihongo pkg init` を実行します。
 
 ```sh
@@ -13,7 +13,7 @@ nihongo pkg add hajimu_japanese
 はじむからは `取り込む "hajimu_japanese" として P` で使用できます。
 以下のビルド手順はソースから開発する場合のものです。
 
-ICU4C の表記変換と macOS CoreFoundation の日本語解析をローカルで使います。
+ICU4C の表記変換と、OS別の読み処理をローカルで使います。
 
 ```jp
 取り込む "hajimu_japanese" として P
@@ -22,7 +22,12 @@ ICU4C の表記変換と macOS CoreFoundation の日本語解析をローカル�
 表示(P["辞書ルビ"]("日本", [["日本","にっぽん"]]))
 ```
 
-macOS / はじむ v1.6.0 / C++17 / ICU4C（確認版 78.3）。Homebrew の既存 ICU を自動検出します。別の配置なら `make ICU_PREFIX=/path/to/icu`。実行時にも同じメジャー版の ICU 動的ライブラリが必要です。Python 3 は回帰テスト専用です。
+## ビルド依存
+
+- macOS: Homebrew の ICU4C。別の配置なら `make ICU_PREFIX=/path/to/icu`。
+- Ubuntu 24.04: `g++ make libicu-dev`。実行時は `libicu74`。
+- MSYS2 UCRT64: `make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-icu`。配布時は対応する ICU DLL（icuin、icuuc、icudt）と依存DLLを実行環境の検索パスに置きます。ICUは動的リンクで、ビルド時と同じメジャー版が必要です。
+- Python 3 はテスト専用。Windows は `mingw-w64-ucrt-x86_64-python` を使用し、例：`make test HAJIMU=C:/path/hajimu.exe PYTHON=/ucrt64/bin/python3.exe`。
 
 ```sh
 make
@@ -59,6 +64,8 @@ make test HAJIMU=../../../jp/nihongo
 - 表記変換の入力は1MiB、読み解析の本文は64KiB、結果の文字列合計は4MiBまで。辞書は4096件、キー・読み各4096バイト、合計1MiBまで。空白だけの項目は不可。長文は文ごとに分けてください。
 - ローマ字入力の nn は語末・子音前で「ん」1つ、母音・yの前は次の音の n を残します。例：nihonn → にほん、annai → あんない。
 
-- CFStringTokenizer の日本語単語境界とラテン転写を利用し、末尾で一致する送り仮名をルビから外します。転写のない語は原文を残します。固有名詞、多音字、長母音、未知語などは誤読し得ます。分割と読みはOS辞書にも依存します。
-- 辞書は空でない文字列の組を並べた配列。解析時の単語に完全一致した場合に適用し、後勝ちです。既定で「日本」は「にほん」、「私」は「わたし」。複数トークンにまたがる置換はしません。HTML出力は属性値用ではありません。
+- macOS は CFStringTokenizer の単語境界とラテン転写を利用し、ユーザー辞書は単語単位の完全一致で適用します。
+- Windows・Linux は自作の小規模な基本語彙（portable_reading.hpp）を組み込み、左から最長一致で読みます。追加辞書ファイルは不要です。未登録部分はまとめて保持し、未知の漢字はそのまま残します。文脈・活用を解析しないため、部分一致による誤読やOS間の分割差があります。固有名詞などは例として `P["辞書読み"]("東京駅まで", [["東京駅","とうきょうえき"]])` のように語全体を指定してください。
+- 辞書は空でない文字列の組を並べた配列。同一キーは後勝ちで内蔵値より優先します。既定で「日本」は「にほん」、「私」は「わたし」。末尾で一致する送り仮名をルビから外します。HTML出力は属性値用ではありません。
+- Macでも `make -B test PORTABLE_READING=1` で辞書版を確認できます。通常版に戻すには `make -B test` で再ビルドしてください。
 - ローマ字変換はIMEではなくICUの転写です。往復の完全一致は保証しません。漢字も変換する場合は先に読みを取得します。

@@ -1,5 +1,6 @@
 """Test the native plugin through the Hajimu interpreter."""
 import pathlib
+import os
 import subprocess
 import sys
 import tempfile
@@ -9,7 +10,7 @@ runtime = pathlib.Path(sys.argv[1]).resolve()
 
 
 def run(path, expected):
-    result = subprocess.run([runtime, path], cwd=root, timeout=30,
+    result = subprocess.run([runtime.as_posix(), path.as_posix()], cwd=root, timeout=30,
                             capture_output=True, encoding="utf-8")
     actual = result.stdout.splitlines()
     if result.returncode or actual != expected:
@@ -29,7 +30,7 @@ run(root / "examples/quickstart.jp", [
 
 with tempfile.TemporaryDirectory(dir=root) as tmp:
     path = pathlib.Path(tmp) / "regression.jp"
-    path.write_text('''取り込む "hajimu_japanese" として P
+    path.write_text('''取り込む "./hajimu_japanese.hjp" として P
 print(P["hiragana"]("ヴァイオリン ｶﾞ ABC"))
 print(P["hiragana"]("コーヒー ｽｰﾊﾟｰ"))
 print(P["katakana"]("すし ぱん ｶﾞ"))
@@ -108,3 +109,13 @@ print(P["reading"]("日本"))
         "[[日本, にっぽん], [  , ], [東京, とうきょう]]", "にっぽん",
         "真", "真", "真", "にほん",
     ])
+    if sys.platform != "darwin" or os.environ.get("PORTABLE_READING") == "1":
+        path.write_text('''取り込む "./hajimu_japanese.hjp" として P
+print(P["reading"]("大学生と大学"))
+print(P["辞書読み"]("東京駅まで", [["東京駅","とうきょうえき"],["東京","とうけい"]]))
+print(P["reading"]("𠮷野"))
+print(P["segments_with"]("𠮷野", [["𠮷野","よしの"]]))
+print(P["ruby_with"]("A&B", [["A&B","<名>"]]))
+''', encoding="utf-8")
+        run(path, ["だいがくせいとだいがく", "とうきょうえきまで", "𠮷野",
+                   "[[𠮷野, よしの]]", "<ruby>A&amp;B<rt>&lt;名&gt;</rt></ruby>"])

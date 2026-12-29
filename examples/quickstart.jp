@@ -1,4 +1,4 @@
-取り込む "hajimu_japanese" として P
+取り込む "./hajimu_japanese.hjp" として P
 表示(P["ひらがな"]("ｶﾞｯﾂ ABC"))
 表示(P["romaji"]("がっこう しんよう スーパー"))
 表示(P["from_romaji"]("gakkou shin'you"))

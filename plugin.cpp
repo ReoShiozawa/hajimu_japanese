@@ -1,5 +1,8 @@
 #include "common.hpp"
+#if defined(__APPLE__) && !defined(HAJIMU_PORTABLE_READING)
+#define USE_CF_READING
 #include <CoreFoundation/CoreFoundation.h>
+#endif
 #include <unicode/translit.h>
 #include <unicode/uchar.h>
 
@@ -55,6 +58,7 @@ static Value fromRoman(int,Args a){
     }
     return textValue(utf8(transformText(normalized,"Latin-Hiragana; NFC")));
 }
+#ifdef USE_CF_READING
 static bool hasHan(const U& s){
     for(int i=0;i<s.length();){
         auto c=s.char32At(i);
@@ -63,6 +67,7 @@ static bool hasHan(const U& s){
     }
     return false;
 }
+#endif
 static string escape(const U& s){
     string out;
     for(char c:utf8(s)){
@@ -73,6 +78,7 @@ static string escape(const U& s){
     }
     return out;
 }
+#ifdef USE_CF_READING
 template<class T> static auto owned(T p){
     check(p!=nullptr,"日本語解析を初期化できません");
     return unique_ptr<remove_pointer_t<T>,decltype(&CFRelease)>(p,CFRelease);
@@ -88,6 +94,9 @@ static U transcription(CFStringTokenizerRef tokenizer){
     return transformText(U(chars.data(),n),"Latin-Hiragana; NFC");
 }
 
+#else
+#include "portable_reading.hpp"
+#endif
 enum class Mode { Read, Ruby, Parts, Plain };
 template<Mode mode> static Value annotate(int n,Args a){
     U s=input(a[0],65536);
@@ -105,11 +114,13 @@ template<Mode mode> static Value annotate(int n,Args a){
             dictionary[key]=value;
         }
     }
+#ifdef USE_CF_READING
     auto text=owned(CFStringCreateWithCharacters(nullptr,
         reinterpret_cast<const UniChar*>(s.getBuffer()),s.length()));
     auto locale=owned(CFLocaleCreate(nullptr,CFSTR("ja_JP")));
     auto tok=owned(CFStringTokenizerCreate(nullptr,text.get(),CFRangeMake(0,s.length()),
         CFOptionFlags(kCFStringTokenizerUnitWord)|kCFStringTokenizerAttributeLatinTranscription,locale.get()));
+#endif
     string out;
     vector<pair<string,string>> parts;
     size_t partBytes=0;
@@ -127,15 +138,7 @@ template<Mode mode> static Value annotate(int n,Args a){
         else out+=utf8(ruby?pronunciation:hira(word));
         check(out.size()+partBytes<=4*1024*1024,"読みの出力が大きすぎます");
     };
-    int pos=0;
-    while(CFStringTokenizerAdvanceToNextToken(tok.get())){
-        auto range=CFStringTokenizerGetCurrentTokenRange(tok.get());
-        check(range.location>=pos && range.location<=s.length() && range.length>0 &&
-              range.length<=s.length()-range.location,"解析範囲が不正です");
-        emit(s.tempSubStringBetween(pos,range.location),{});
-        U word=s.tempSubString(range.location,range.length);
-        auto found=dictionary.find(word);
-        U yomi=found!=dictionary.end()?found->second:(hasHan(word)?transcription(tok.get()):U());
+    auto token=[&](U word,U yomi){
         // 送り仮名はルビの外に出す。
         int end=word.length();
         while(end>1 && yomi.length()>1 && word[end-1]>=0x3041 && word[end-1]<=0x3096 &&
@@ -145,9 +148,23 @@ template<Mode mode> static Value annotate(int n,Args a){
         }
         emit(word.tempSubString(0,end),yomi);
         emit(word.tempSubString(end),{});
+    };
+#ifdef USE_CF_READING
+    int pos=0;
+    while(CFStringTokenizerAdvanceToNextToken(tok.get())){
+        auto range=CFStringTokenizerGetCurrentTokenRange(tok.get());
+        check(range.location>=pos && range.location<=s.length() && range.length>0 &&
+              range.length<=s.length()-range.location,"解析範囲が不正です");
+        emit(s.tempSubStringBetween(pos,range.location),{});
+        U word=s.tempSubString(range.location,range.length);
+        auto found=dictionary.find(word);
+        token(word,found!=dictionary.end()?found->second:(hasHan(word)?transcription(tok.get()):U()));
         pos=range.location+range.length;
     }
     emit(s.tempSubString(pos),{});
+#else
+    portableTokens(s,dictionary,token);
+#endif
     if constexpr(mode==Mode::Parts){
         auto result=hajimu_array();
         for(auto& row:parts){
