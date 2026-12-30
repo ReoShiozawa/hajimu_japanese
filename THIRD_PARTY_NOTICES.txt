@@ -1,4 +1,4 @@
-hajimu_japanese 0.1.1
+hajimu_japanese 0.2.0
 
 ICU4C (tested with 78.3), dynamically linked, not bundled.
 https://icu.unicode.org/
