@@ -33,3 +33,7 @@ test: all
 .PHONY: test-js
 test-js: all
 	node tests/source_coordinates.mjs "$(HAJIMU)"
+
+.PHONY: test-profiles
+test-profiles: all
+	node tests/compat_profiles.mjs "$(HAJIMU)"

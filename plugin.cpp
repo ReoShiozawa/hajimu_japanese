@@ -6,6 +6,7 @@
 #include <unicode/brkiter.h>
 #include <unicode/bytestream.h>
 #include <unicode/coll.h>
+#include <unicode/casemap.h>
 #include <unicode/edits.h>
 #include <unicode/normalizer2.h>
 #include <unicode/translit.h>
@@ -280,6 +281,8 @@ static Value searchSourceRange(int,Args a){
         hajimu_array_push(&row,countValue(value));
     return row;
 }
+#include "compat_search.hpp"
+
 struct SearchResult : GraphemeSource {
     vector<Span> hits;
     SearchResult(const Value& text,const U& needle){
@@ -540,6 +543,9 @@ PLUGIN("hajimu_japanese",
     API("書記素切り出し","grapheme_slice",graphemes,3),
     API("検索正規化","search_normalize",searchNormalize,1),
     API("検索部分一致","search_contains",searchContains,2),
+    API("検索互換正規化","search_compat_normalize",compatNormalize,2),
+    API("検索互換全語一致","search_compat_terms",compatTerms,3),
+    API("検索互換原文座標","search_compat_range",compatRange,4),
     API("検索原文座標","search_source_range",searchSourceRange,3),
     API("検索位置","search_find",searchOutput<Search::Find>,2),
     API("検索件数","search_count",searchOutput<Search::Count>,2),
