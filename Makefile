@@ -28,3 +28,8 @@ $(TARGET): plugin.cpp $(wildcard *.hpp *.h) Makefile
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. $(PICFLAGS) -shared plugin.cpp $(LDFLAGS) $(LDLIBS) -o $@
 test: all
 	"$(PYTHON)" tests/regression.py "$(HAJIMU)"
+
+# JS is optional: verify web consumers' UTF-16 slice/Intl.Segmenter parity.
+.PHONY: test-js
+test-js: all
+	node tests/source_coordinates.mjs "$(HAJIMU)"

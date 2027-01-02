@@ -107,6 +107,28 @@ print(len(P["error_info"]()))
         "真", "真", "真", "真", "真", "真", "真", "真", "正規化後の検索語が空です", "1", "0",
     ], cwd=sandbox)
 
+    # Make the interpreter read original bytes; Python never repairs the input.
+    (sandbox / "invalid.bin").write_bytes(bytes([0xC3, 0x28]))
+    path = sandbox / "source_coordinates.jp"
+    path.write_text('''取り込む "./hajimu_japanese.hjp" として P
+print(P["検索原文座標"]("😀㍿ｶﾞ",4,6))
+print(P["search_source_range"]("  ｶﾞ 　Ａ  ",0,1))
+print(P["search_source_range"]("  ｶﾞ 　Ａ  ",1,2))
+print(P["search_source_range"]("  ｶﾞ 　Ａ  ",3,3))
+print(P["search_source_range"]("　 ",0,0))
+print(is_null(P["search_source_range"]("𠮷",1,2)))
+print(is_null(P["search_source_range"]("ab",1,0)))
+print(is_null(P["search_source_range"]("ab",0,3)))
+print(is_null(P["search_source_range"]("ab",0.5,1)))
+print(is_null(P["search_source_range"](読み込む("invalid.bin"),0,0)))
+print(P["last_error"]())
+print(P["search_source_range"]("㍿",1,1))
+print(len(P["error_info"]()))
+''', encoding="utf-8")
+    run(path, ["[1, 2, 2, 3]", "[2, 3, 2, 4]", "[3, 5, 4, 6]",
+               "[8, 8, 9, 9]", "[2, 2, 2, 2]", "真", "真", "真", "真", "真",
+               "UTF-8が不正です", "[0, 0, 0, 0]", "0"], cwd=sandbox)
+
     path = sandbox / "search_limits.jp"
     path.write_text(f'''取り込む "./hajimu_japanese.hjp" として P
 var repeated="{"a"*16385}"

@@ -192,12 +192,19 @@ static string escape(const U& s){
     return out;
 }
 struct Span { int begin,end; };
-struct SearchResult {
+struct GraphemeSource {
     U source;
     vector<int> edges;
-    vector<Span> hits;
+    U slice(int start,int end) const {return source.tempSubStringBetween(edges[start],edges[end]);}
+    int size() const {return int(edges.size())-1;}
+};
+struct SearchCoordinates : GraphemeSource {
+    U key;
+    // One source-grapheme interval per UTF-16 unit in the normalized search key.
+    vector<Span> mapping;
 
-    SearchResult(const Value& text,const U& needle):source(input(text)){
+    explicit SearchCoordinates(const Value& text){
+        source=input(text);
         auto it=boundaries(source);
         for(int i=it->first();i!=icu::BreakIterator::DONE;i=it->next()) edges.push_back(i);
         // ICUの編集履歴はUTF-8バイト位置。原文の各バイトを所属書記素に対応させる。
@@ -224,9 +231,8 @@ struct SearchResult {
             return owner.at(changes.sourceIndex()+offset);
         };
         // 仮名変換で符号単位数が変わっても、書記素ごとに原文の範囲を引き継ぐ。
-        U folded=U::fromUTF8(normalized),kana=hira(folded),key;
+        U folded=U::fromUTF8(normalized),kana=hira(folded);
         auto before=boundaries(folded),after=boundaries(kana);
-        vector<Span> mapping;
         mapping.reserve(kana.length());
         int byte=0;
         for(int pos=before->first(),end; (end=before->next())!=icu::BreakIterator::DONE;pos=end){
@@ -247,14 +253,46 @@ struct SearchResult {
             for(int j=0;j<U16_LENGTH(c);++j) mapping[key.length()+j]=span;
             key.append(c);
         });
-        searchMatches(key,needle,[&](int begin,int end){
-            Span hit={mapping[begin].begin,mapping[end-1].end};
+        mapping.resize(key.length());
+    }
+    // Offsets in JS strings, DOM Range and textarea selection are UTF-16 units.
+    // Never return half a grapheme, even for a substring of an expanded ligature.
+    Span original(int begin,int end) const {
+        if(begin==end){
+            int edge=begin<key.length()?mapping[begin].begin:int(edges.size())-1;
+            return {edge,edge};
+        }
+        return {mapping[begin].begin,mapping[end-1].end};
+    }
+    bool scalarBoundary(int pos) const {
+        return pos>=0 && pos<=key.length() &&
+               (pos==key.length() || !U16_IS_TRAIL(key[pos]));
+    }
+};
+static Value searchSourceRange(int,Args a){
+    SearchCoordinates coordinates(a[0]);
+    int begin=integer(a[1]),end=integer(a[2]);
+    check(begin<=end && coordinates.scalarBoundary(begin) && coordinates.scalarBoundary(end),
+          "検索キーのUTF-16範囲が不正です");
+    auto span=coordinates.original(begin,end);
+    auto row=hajimu_array();
+    for(int value : {span.begin,span.end,coordinates.edges[span.begin],coordinates.edges[span.end]})
+        hajimu_array_push(&row,countValue(value));
+    return row;
+}
+struct SearchResult : GraphemeSource {
+    vector<Span> hits;
+    SearchResult(const Value& text,const U& needle){
+        SearchCoordinates coordinates(text);
+        searchMatches(coordinates.key,needle,[&](int begin,int end){
+            Span hit=coordinates.original(begin,end);
             if(hits.empty() || hits.back().end<=hit.begin) hits.push_back(hit);
             return false;
         });
+        // Large key and mapping buffers need not live while formatting the results.
+        source=std::move(coordinates.source);
+        edges=std::move(coordinates.edges);
     }
-    U slice(int start,int end) const {return source.tempSubStringBetween(edges[start],edges[end]);}
-    int size() const {return int(edges.size())-1;}
 };
 enum class Search { Find, Count, Spans, Contexts, Highlight, Replace };
 template<Search mode> static Value searchOutput(int,Args a){
@@ -502,6 +540,7 @@ PLUGIN("hajimu_japanese",
     API("書記素切り出し","grapheme_slice",graphemes,3),
     API("検索正規化","search_normalize",searchNormalize,1),
     API("検索部分一致","search_contains",searchContains,2),
+    API("検索原文座標","search_source_range",searchSourceRange,3),
     API("検索位置","search_find",searchOutput<Search::Find>,2),
     API("検索件数","search_count",searchOutput<Search::Count>,2),
     API("検索範囲","search_spans",searchOutput<Search::Spans>,2),
